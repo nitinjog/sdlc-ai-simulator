@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDLC AI simulator</title>
+<meta name="claude:search" content="An interactive simulator that walks one feature through the whole software development lifecycle: planning, design, coding in an IDE, Git repo and pull request, code review, testing, GitHub Actions CI, deployment and operations. Each stage can be run with or without AI, showing realistic artifacts, a run log, risks and guardrails, live impact metrics, and a vendor stack builder comparing Google, Microsoft, Anthropic and OpenAI tools. Looks like a developer workbench with a pipeline stepper and green metric band.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f2ec);--mist:light-dark(#eafaf2,#0d2018);--line:light-dark(#dce5e0,#1c3428);--mut:light-dark(#4f5b55,#9fb6aa);--g:#00a862;--gd:light-dark(#007a47,#3fd28f);--card:light-dark(#fff,#0b1b13);--warn:light-dark(#b4231a,#ff8a7e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px;line-height:1.2}
+p{margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.mut{color:var(--mut)}
+.small{font-size:13px}
+button,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+button:hover{border-color:var(--g)}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button[disabled]{opacity:.5;cursor:default}
+select{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px}
+pre,.scroll{overflow-x:auto}
+code,pre{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace}
+
+/* header */
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
+header p{max-width:62ch;margin-top:12px}
+.scen{font-size:15px;background:var(--mist);border-radius:10px;padding:10px 14px;max-width:440px}
+
+/* kpi band */
+.kpi{background:var(--g);color:#0b0b10}
+.kpi .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:18px 28px}
+.kpi b{display:block;font:700 clamp(30px,4vw,44px)/1 "Space Grotesk",sans-serif}
+.kpi span{font-size:14px}
+.kpi i{font-style:normal;font-weight:600;font-size:14px;display:block;margin-top:4px}
+
+/* stepper */
+.steps{display:flex;gap:8px;padding:4px 2px 10px;scroll-snap-type:x proximity}
+.step{flex:1 0 136px;scroll-snap-align:start;text-align:left;padding:10px 12px;min-height:84px;display:flex;flex-direction:column;gap:4px;justify-content:space-between;position:relative}
+.step small{font-weight:500;font-size:13px;color:var(--mut)}
+.step.cur{border:2px solid var(--ink);background:var(--mist)}
+.step .st{display:flex;gap:6px;white-space:nowrap;align-items:center;font-size:13px;font-weight:500}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--line);flex:none}
+.dot.on{background:var(--g)}
+.step.done::after{content:"✓";position:absolute;top:8px;right:10px;color:var(--gd);font-weight:700}
+.imp{font-size:13px;font-weight:600}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.sw{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;min-height:44px}
+.sw input{appearance:none;width:52px;height:30px;border-radius:15px;background:var(--line);position:relative;cursor:pointer;margin:0;flex:none}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+.sw input:checked{background:var(--g)}
+.sw input:checked::after{left:25px}
+.sw input:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+.sp{flex:1}
+
+/* main grid */
+.main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;margin-top:22px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.info h2{margin:6px 0 10px}
+.tag{display:inline-block;font-size:13px;font-weight:600;background:var(--mist);color:var(--gd);border-radius:6px;padding:2px 8px;margin-right:6px}
+.acts{display:grid;gap:14px;margin-top:18px}
+.acts h3{font-size:16px;margin-bottom:6px}
+ol.flow{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+ol.flow li{padding:8px 12px;border-radius:8px;border:1px solid var(--line);font-size:15px;display:flex;gap:10px}
+ol.flow li b{font-family:"Space Grotesk",sans-serif;color:var(--mut);flex:none;width:18px}
+ol.flow.ai li{border-color:color-mix(in srgb,var(--g) 45%,var(--line));background:var(--mist)}
+ol.flow li.hu{border-style:dashed}
+.human{margin-top:16px;padding:12px 14px;border-left:4px solid var(--ink);background:var(--mist);border-radius:0 8px 8px 0;font-size:15px}
+.dim{opacity:.55}
+
+/* workbench */
+.bench{border-radius:14px;overflow:hidden;background:#0e1512;color:#dce7e1;border:1px solid #1f2d26;display:flex;flex-direction:column}
+.chrome{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#17211c;font-size:13px;color:#9fb6aa}
+.chrome .lights{display:flex;gap:6px}.chrome .lights i{width:11px;height:11px;border-radius:50%;background:#3a4a42;display:block}
+.tabs{display:flex;background:#121b17;border-bottom:1px solid #22302a}
+.tabs button{border:0;border-radius:0;background:transparent;color:#9fb6aa;font-weight:500;font-size:14px;min-height:42px;border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button.cur{color:#fff;border-bottom-color:var(--g);background:#0e1512}
+.code{margin:0;padding:12px 0;font-size:13.5px;line-height:1.6;min-height:300px;max-height:440px;overflow:auto}
+.code span{display:block;padding:0 14px 0 16px;white-space:pre}
+.code span.a{background:rgba(0,168,98,.16);border-left:3px solid var(--g);padding-left:13px}
+.code span.c{color:#7f978b}
+.legend{font-size:13px;color:#9fb6aa;padding:6px 14px;border-top:1px solid #22302a;display:flex;gap:14px;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;background:rgba(0,168,98,.35);border-left:3px solid var(--g);vertical-align:-1px;margin-right:6px}
+.con{background:#08100c;border-top:1px solid #22302a;font:13px/1.6 "JetBrains Mono",monospace;padding:10px 14px;height:150px;overflow:auto}
+.con div{white-space:pre-wrap}
+.con .a{color:#4fe0a0}.con .h{color:#fff;font-weight:500}.con .x{color:#ff8a7e}
+.con .p{color:#7f978b}
+
+/* risk */
+.risk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:20px;margin-top:28px}
+.risk ul{margin:8px 0 0;padding-left:20px}.risk li{margin:4px 0}
+.risk .r h3{color:var(--warn)}
+.vend{margin-top:28px}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px;margin-top:10px}
+.vc{text-align:left;padding:12px 14px;display:block;min-height:0;font-weight:400}
+.vc b{display:flex;align-items:center;gap:8px;font-size:15px}
+.vc p{font-size:14px;margin-top:4px;color:var(--mut)}
+.vc.sel{border:2px solid var(--ink);background:var(--mist)}
+.vl{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;color:#fff;font:700 13px "Space Grotesk",sans-serif;flex:none}
+.vG{background:#2a66d9}.vM{background:#0b7f86}.vA{background:#b85a2a}.vO{background:#3c3c46}
+
+/* metrics */
+.met{background:var(--mist)}
+.mgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:36px;margin-top:20px}
+@media(max-width:900px){.mgrid{grid-template-columns:minmax(0,1fr)}}
+.bars{display:grid;gap:10px}
+.br{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.br .t{display:grid;gap:3px}
+.br .t div{height:12px;border-radius:3px;background:color-mix(in srgb,var(--ink) 22%,transparent);position:relative}
+.br .t div.n{background:var(--g)}
+.br .t div em{position:absolute;left:calc(100% + 6px);top:-4px;font-style:normal;font-size:13px;white-space:nowrap;color:var(--mut)}
+.br .t div.n em{color:var(--ink);font-weight:600}
+.br button{min-height:0;padding:0;border:0;background:none;text-align:left;font-weight:500;font-size:14px}
+.key{display:flex;gap:16px;font-size:13px;margin-top:8px;flex-wrap:wrap}
+.key i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px}
+.fun{display:grid;gap:8px}
+.fr{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.fr div{height:26px;background:var(--ink);border-radius:4px;color:var(--bg);font:600 13px/26px Inter,sans-serif;padding-left:8px;min-width:34px}
+.fr.esc div{background:var(--warn);color:#fff}
+
+/* stack */
+.srow{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
+.srow h3{font-size:16px;padding-top:10px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts button{display:inline-flex;align-items:center;gap:8px;font-weight:500;font-size:14px;padding:0 12px}
+.opts button.sel{border:2px solid var(--ink);background:var(--mist);font-weight:600}
+.srow p{font-size:14px;margin-top:8px;color:var(--mut)}
+@media(max-width:600px){.srow{grid-template-columns:minmax(0,1fr)}.srow h3{padding-top:0}.br{grid-template-columns:80px minmax(0,1fr)}.fr{grid-template-columns:120px minmax(0,1fr)}}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:24px;margin-top:22px}
+.vbar{display:flex;height:34px;border-radius:8px;overflow:hidden;margin-top:10px}
+.vbar div{display:grid;place-items:center;color:#fff;font:600 13px Inter,sans-serif}
+ul.notes{margin:8px 0 0;padding-left:20px}ul.notes li{margin:6px 0}
+footer{border-top:1px solid var(--line)}
+footer p{max-width:80ch;font-size:14px;margin-top:8px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<header class="band">
+ <div class="wrap">
+  <div>
+   <h1>SDLC + AI simulator</h1>
+   <p>Follow one feature from idea to production through nine stages. Run each stage with or without AI to see what changes in the tools, the artifacts, the speed and the risk.</p>
+  </div>
+  <p class="scen"><b>Scenario:</b> ship GitHub issue #42, “discount codes”, in ShopLite, a sample TypeScript checkout API on GitHub. All code, names and numbers here are illustrative.</p>
+ </div>
+</header>
+
+<section class="kpi band" aria-label="Impact of your AI configuration">
+ <div class="wrap" id="kpi"></div>
+</section>
+
+<section class="band" id="sim">
+ <div class="wrap">
+  <div class="steps scroll" id="steps" role="tablist" aria-label="SDLC stages"></div>
+  <div class="ctrl">
+   <button id="prev" aria-label="Previous stage">← Prev</button>
+   <button id="run" class="pri">Run this stage</button>
+   <button id="next" aria-label="Next stage">Next →</button>
+   <button id="play">Play all stages</button>
+   <span class="sp"></span>
+   <label class="sw"><input type="checkbox" id="aiStage"> AI on this stage</label>
+   <label class="small" for="preset">Preset</label>
+   <select id="preset">
+    <option value="">Choose…</option>
+    <option value="none">No AI anywhere</option>
+    <option value="all">AI on every stage</option>
+    <option value="inner">Inner loop only (code, test)</option>
+    <option value="gates">Quality gates only (review, test, CI)</option>
+   </select>
+  </div>
+
+  <div class="main">
+   <div class="info" id="info"></div>
+   <div>
+    <div class="bench">
+     <div class="chrome"><span class="lights"><i></i><i></i><i></i></span><span id="tool"></span></div>
+     <div class="tabs scroll" id="tabs" role="tablist"></div>
+     <pre class="code" id="code" tabindex="0" aria-label="Stage artifact"></pre>
+     <div class="legend"><span><i></i>AI-generated or AI-suggested, reviewed by a person</span><span id="mode"></span></div>
+     <div class="con" id="con" aria-live="polite"><div class="p">Simulation log · press “Run this stage” or “Play all stages”.</div></div>
+    </div>
+   </div>
+  </div>
+
+  <div class="risk" id="risk"></div>
+  <div class="vend">
+   <h3>AI options for this stage</h3>
+   <p class="mut small">Pick one; it updates the stack builder below and the tool names in the log.</p>
+   <div class="vgrid" id="vgrid"></div>
+  </div>
+ </div>
+</section>
+
+<section class="met band" id="metrics">
+ <div class="wrap">
+  <h2 id="mhead">Where AI moves the numbers</h2>
+  <p class="mut small" style="margin-top:8px">Illustrative model for one mid-size feature, not benchmark data. Real gains vary widely by team, codebase and how well the guardrails work.</p>
+  <div class="mgrid">
+   <div>
+    <h3>Elapsed hours per stage</h3>
+    <div class="key"><span><i style="background:color-mix(in srgb,var(--ink) 22%,transparent)"></i>No AI</span><span><i style="background:var(--g)"></i>Your configuration</span></div>
+    <div class="bars" id="bars" style="margin-top:12px"></div>
+   </div>
+   <div>
+    <h3>Defects: introduced to escaped</h3>
+    <p class="mut small" style="margin:4px 0 12px">Each quality gate catches a share of what reaches it. AI code generation adds volume, so it also adds defects unless review and tests keep up.</p>
+    <div class="fun" id="fun"></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="stack">
+ <div class="wrap">
+  <h2>Build your AI vendor stack</h2>
+  <p class="mut" style="margin-top:8px;max-width:70ch">Choose one provider per stage. Product names reflect late-2026 offerings and change often; check each vendor’s docs. The tool’s vendor isn’t always the model’s vendor: GitHub Copilot, for example, lets you pick models from Anthropic, OpenAI and Google.</p>
+  <div class="ctrl">
+   <label class="small" for="spre">Stack preset</label>
+   <select id="spre">
+    <option value="">Choose…</option>
+    <option value="mix">Mixed example</option>
+    <option value="G">All Google</option>
+    <option value="M">All Microsoft / GitHub</option>
+    <option value="A">All Anthropic</option>
+    <option value="O">All OpenAI</option>
+   </select>
+   <button id="copy">Copy stack as Markdown</button>
+   <span id="copied" class="small mut" aria-live="polite"></span>
+  </div>
+  <div id="srows" style="margin-top:14px"></div>
+  <div class="sum" id="sum"></div>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap">
+  <h3>How to read this simulator</h3>
+  <p class="mut">Green-marked lines in the workbench were drafted by AI and accepted by a person. Turn AI off on a stage to see the same step done by hand. The human role never disappears: people own requirements, design decisions, approvals, merges and production changes. Vendor and action names are examples to explore, not endorsements; verify current inputs and versions before using any workflow shown here.</p>
+ </div>
+</footer>
+
+<script>
+{
+const V={G:'Google',M:'Microsoft / GitHub',A:'Anthropic',O:'OpenAI'};
+const VC={G:'#2a66d9',M:'#0b7f86',A:'#b85a2a',O:'#3c3c46'};
+
+const S=[
+{id:'plan',name:'Plan',full:'Plan & requirements',tool:'GitHub Issues · Projects',impact:'Medium',
+ desc:'Turn a stakeholder request into a clear issue with a user story, testable acceptance criteria and small sub-issues that each fit one pull request.',
+ man:['PM writes the issue from meeting notes','Grooming meeting to clarify scope','Engineers ask questions in comments','Estimate and slot into the sprint'],
+ ai:['AI drafts story, acceptance criteria and edge cases from the meeting transcript','AI flags ambiguities that need a product decision','AI proposes sub-issues sized to one PR each','PM edits, answers the open questions and approves'],
+ human:'Product owner decides scope and answers the open questions. AI only drafts.',
+ lt:[16,6],ef:[3,1.5],
+ tabs:[{n:'Issue #42',off:`#42  Add discount codes to checkout
+Labels: feature, checkout      Milestone: Sprint 14
+
+Customers should be able to enter a discount code at checkout.
+Marketing wants percent-off codes for the spring campaign.
+
+- [ ] support codes
+- [ ] show discount in total`,
+ on:`#42  Add discount codes to checkout
+Labels: feature, checkout, api     Milestone: Sprint 14
+
+## User story
+As a shopper, I want to apply a discount code at checkout
+so that I pay the campaign price.
+
+## Acceptance criteria
+~ - POST /api/cart/:id/discount accepts { code } and returns new totals
+~ - Percent (1-100) and fixed-amount codes are supported
+~ - Expired, unknown or used-up codes return 422 with a reason
+~ - One code per cart; a new code replaces the old one
+~ - Total never goes below 0; tax applies after the discount
+
+## Open questions (flagged by AI, answered by PM)
+~ ? Are codes case-sensitive?          → No, normalise to upper case
+~ ? Expiry in UTC or store time zone?  → UTC
+
+## Sub-issues
+~ #43 Discount model + migration   #44 API endpoint   #45 Checkout UI`},
+ {n:'Prompt',off:`Grooming meeting · 45 min · 6 people
+
+- Marketing: "percent off, maybe fixed amount later?"
+- Eng: what about expired codes? -> TBD
+- Eng: stacking multiple codes? -> TBD
+- PM to update the issue after the meeting`,
+ on:`You › Turn the attached meeting notes into a GitHub issue with a user
+      story, testable acceptance criteria, edge cases and open questions.
+      Split it into sub-issues small enough for one PR each.
+
+~ AI  › Drafted issue #42: 5 acceptance criteria, 3 sub-issues.
+~       Flagged 2 ambiguities that need a product decision.
+~       Context used: meeting-notes.md, docs/checkout.md, issues #35 #37
+
+You › Replace "stacking" criterion: only one code per cart.`}],
+ log:{off:['PM drafts issue #42 from notes','Grooming meeting: 2 questions left TBD','Issue updated next day','! Ambiguity on expiry carried into development'],
+      on:['~ {P}: summarised meeting transcript','~ {P}: drafted story + 5 acceptance criteria','~ {P}: flagged 2 open questions','PM answered questions, approved issue #42','~ {P}: created sub-issues #43 #44 #45']},
+ risks:['Confident but invented requirements that nobody asked for','Sensitive customer or roadmap data pasted into an unapproved tool','Acceptance criteria that look testable but miss the real intent'],
+ guards:['Product owner approves every AI-drafted issue','Use enterprise tenants with no training on your data','Keep the source (meeting notes) linked from the issue'],
+ v:{G:['Gemini in Google Workspace','Summarises Meet notes and drafts the spec in Docs.'],M:['Microsoft 365 Copilot + GitHub Copilot','Drafts from Teams meetings; Copilot helps write and split GitHub issues.'],A:['Claude','Drafts specs in Projects with your docs attached; connectors pull in tickets and notes.'],O:['ChatGPT','Drafts specs from uploaded notes; connectors reach your docs and tickets.']}},
+
+{id:'design',name:'Design',full:'Design & architecture',tool:'Docs · OpenAPI · ADRs',impact:'Medium',
+ desc:'Decide how the feature will work: API contract, data model, trade-offs recorded as an architecture decision record (ADR), and a first threat model.',
+ man:['Engineer writes the API sketch by hand','Design review meeting','Data model and edge cases discussed live','ADR written afterwards, often thin'],
+ ai:['AI drafts a full OpenAPI contract from the acceptance criteria','AI lays out options with trade-offs for the ADR','AI prompts a threat model (brute force, enumeration)','Team chooses the option and signs off the ADR'],
+ human:'Architects choose between options and own the decision. AI widens the options considered.',
+ lt:[24,10],ef:[6,3],
+ tabs:[{n:'openapi.yaml',off:`paths:
+  /api/cart/{id}/discount:
+    post:
+      summary: Apply discount code
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { code: { type: string } } }
+      responses:
+        '200': { description: OK }`,
+ on:`paths:
+  /api/cart/{id}/discount:
+    post:
+      summary: Apply a discount code to a cart
+      operationId: applyDiscount
+      requestBody:
+        required: true
+        content:
+          application/json:
+~           schema: { $ref: '#/components/schemas/ApplyDiscount' }
+      responses:
+        '200': { $ref: '#/components/responses/CartTotals' }
+~       '404': { description: Cart not found }
+~       '422': { $ref: '#/components/responses/DiscountRejected' }
+~       '429': { description: Too many attempts }
+components:
+  schemas:
+~   ApplyDiscount:
+~     type: object
+~     required: [code]
+~     properties:
+~       code: { type: string, pattern: '^[A-Z0-9-]{4,20}$' }
+~   DiscountRejected:
+~     type: object
+~     properties:
+~       reason: { enum: [unknown, expired, exhausted, not_eligible] }`},
+ {n:'ADR-007.md',off:`# ADR-007 Discount calculation
+Status: proposed
+
+Decision: calculate the discount in the cart service.`,
+ on:`# ADR-007 Discount calculation
+Status: accepted · Deciders: checkout team
+
+## Context
+Totals are JS numbers (floats). Discounts compound rounding errors.
+
+## Options considered
+~ A. Floats, Math.round at the end   simple, rounding drift
+~ B. Integer cents everywhere        exact, needs a migration
+~ C. Decimal library (big.js)        exact, new dependency
+
+## Decision (made by the team)
+B. Store and compute money as integer cents.
+
+## Consequences
+~ - Migration 0012 converts price columns; API keeps decimal strings
+~ - Redemption count updated atomically (UPDATE … WHERE used < max)
+~ - Threat: code brute force → rate limit 10 attempts/min per cart`}],
+ log:{off:['Engineer sketches endpoint in openapi.yaml','Design review: float vs cents debated','! Decision recorded without alternatives','! No threat model written'],
+      on:['~ {P}: generated OpenAPI from acceptance criteria','~ {P}: drafted ADR with 3 options + trade-offs','~ {P}: threat prompts: brute force, enumeration','Team chose option B (integer cents), ADR accepted']},
+ risks:['Plausible architecture that ignores your real constraints','Over-engineering: AI suggests every pattern it knows','Design drift: generated spec and real code diverge'],
+ guards:['Give the AI your existing ADRs and conventions as context','Humans record the decision and why in the ADR','Contract tests keep openapi.yaml and code in sync'],
+ v:{G:['Gemini','Long context reads whole design docs; Canvas for drafting specs.'],M:['GitHub Copilot Chat · Copilot Spaces','Answers design questions grounded in repo code and curated docs.'],A:['Claude · Claude Code plan mode','Drafts ADRs and specs as artifacts; plan mode explores the repo before proposing.'],O:['ChatGPT','Reasoning models compare options; canvas for spec drafts.']}},
+
+{id:'code',name:'Code',full:'Code in the IDE',tool:'VS Code · src/discount.ts',impact:'High',
+ desc:'Implement sub-issue #44 on a feature branch. The developer works in the IDE; with AI, an assistant completes code inline or an agent edits several files, runs the type checker and tests, and reports back.',
+ man:['Read existing cart code to learn patterns','Search docs for error handling','Write service, route and errors by hand','Manual test with curl'],
+ ai:['Developer gives the agent the issue, ADR and spec as context','Agent plans, edits 3 files and adds a migration','Agent runs typecheck and tests in a loop','Developer reviews the diff line by line before committing'],
+ human:'Developer stays the author: sets the task, reviews every change and decides what is committed.',
+ lt:[24,10],ef:[14,6],
+ tabs:[{n:'src/discount.ts',off:`import { db } from './db';
+
+export async function applyDiscount(cartId: string, code: string) {
+  const cart = await db.cart.find(cartId);
+  const d = await db.discount.findByCode(code);
+  if (!d) throw new Error('invalid code');
+  let total = cart.subtotal;
+  if (d.type === 'percent') total = total - total * d.value / 100;
+  else total = total - d.value;
+  d.used = d.used + 1;
+  await db.discount.save(d);
+  return { ...cart, total };
+}
+// TODO: expiry check`,
+ on:`import { db } from './db';
+import { DiscountError } from './errors';
+
+export async function applyDiscount(cartId: string, rawCode: string) {
+~ const code = rawCode.trim().toUpperCase();
+  const cart = await db.cart.find(cartId);
+~ if (!cart) throw new DiscountError('cart_not_found', 404);
+  const d = await db.discount.findByCode(code);
+~ if (!d) throw new DiscountError('unknown');
+~ if (d.expiresAt.getTime() < Date.now()) throw new DiscountError('expired');
+
+~ const off = d.type === 'percent'
+~   ? Math.round(cart.subtotalCents * d.value / 100)
+~   : d.valueCents;
+~ const totalCents = Math.max(0, cart.subtotalCents - off);
+
+~ // atomic: only redeem if uses remain (ADR-007)
+~ const ok = await db.discount.redeem(d.id); // UPDATE … WHERE used < max
+~ if (!ok) throw new DiscountError('exhausted');
+  return db.cart.update(cartId, { discountCode: code, totalCents });
+}`},
+ {n:'Agent chat',off:`Developer notes
+
+09:10  read checkout.ts to understand cart totals
+09:40  searched docs: express error handling, 422 vs 400
+10:15  wrote applyDiscount, tested with curl
+11:30  forgot expiry check — left a TODO
+13:00  context switch: standup, chat, another bug`,
+ on:`You   › Implement #44 using ADR-007 and openapi.yaml.
+        Follow the patterns in src/cart.ts. Run typecheck and tests.
+
+~ Agent › Plan: 1) DiscountError  2) applyDiscount  3) route  4) tests
+~ Agent › Read 6 files · edited src/discount.ts, src/errors.ts,
+~         src/routes/cart.ts · created migrations/0013_redeem.sql
+~ Agent › npm run typecheck ✓   npm test -- discount ✓ (4 passed)
+~ Agent › Note: redeem() must be one conditional UPDATE to avoid races.
+
+You   › Show me the full diff before committing.`}],
+ log:{off:['git checkout -b feature/discount-codes','Dev writes discount.ts (≈6 h hands-on)','Manual curl test passes','! Float maths, no expiry check, race on usage count'],
+      on:['~ {P}: read 6 files for context','~ {P}: edited 3 files, added migration 0013','~ {P}: typecheck ✓  tests ✓','Developer reviewed diff, asked for one rename','! AI wrote more code: more surface to review']},
+ risks:['Insecure or subtly wrong code that looks right','Hallucinated packages an attacker can register (“slopsquatting”)','Secrets or proprietary code sent to an unapproved model','Developers stop understanding code they ship'],
+ guards:['Agents run with least privilege; confirm before shell commands','Lockfiles plus dependency review block unknown packages','Approved enterprise tools only, with secret filtering','Author must explain the change in the PR'],
+ v:{G:['Gemini Code Assist · Gemini CLI · Jules','IDE completions and chat, a terminal agent, and an async agent that works on GitHub issues.'],M:['GitHub Copilot','Inline completions, agent mode in VS Code and other IDEs, multi-model choice.'],A:['Claude Code','Agent in the terminal, VS Code and JetBrains that reads the repo, edits files and runs commands.'],O:['OpenAI Codex','Codex CLI, IDE extension and cloud agent that edits code and runs tests in a sandbox.']}},
+
+{id:'repo',name:'Repo & PR',full:'Commit, push & open a PR',tool:'Git · GitHub pull request',impact:'Low',
+ desc:'Commit the work to a feature branch, push it to GitHub and open a pull request that links the issue, explains the change and requests reviewers through CODEOWNERS.',
+ man:['Write commit message','Push branch','Open PR with a short description','Pick reviewers'],
+ ai:['AI drafts a Conventional Commit message from the diff','AI writes PR summary, test steps and risk notes','CODEOWNERS assigns reviewers automatically','Author edits the text and opens the PR'],
+ human:'Author approves the commit message and PR text; nothing is pushed without them.',
+ lt:[2,0.5],ef:[0.7,0.2],
+ tabs:[{n:'Terminal',off:`$ git add -A
+$ git commit -m "discount stuff"
+$ git push -u origin feature/discount-codes
+$ gh pr create --title "Discount codes" --body "Adds discounts"
+https://github.com/example/shoplite-api/pull/128`,
+ on:`$ git add -A
+~ # AI-drafted message from the staged diff (edited by the author):
+~ feat(checkout): apply discount codes to carts (#44)
+~
+~ - percent and fixed codes, integer cents (ADR-007)
+~ - atomic redemption prevents over-use
+~ - 422 reasons: unknown | expired | exhausted
+$ git commit -F .git/COMMIT_DRAFT
+$ git push -u origin feat/42-discount-codes
+$ gh pr create --fill --label feature
+https://github.com/example/shoplite-api/pull/128`},
+ {n:'PR #128',off:`PR #128  Discount codes
+feature/discount-codes → main
+
+Adds discounts
+
+Files changed: 3   +58 −4
+Reviewers: none yet`,
+ on:`PR #128  feat(checkout): apply discount codes to carts
+feat/42-discount-codes → main      Closes #44 · Part of #42
+
+~ ## Summary
+~ Adds POST /api/cart/:id/discount. Money moves to integer cents (ADR-007).
+~ ## How to test
+~ npm test -- discount
+~ curl -X POST localhost:3000/api/cart/c1/discount -d '{"code":"SPRING10"}'
+~ ## Risk
+~ Touches checkout totals. Migration 0013 is additive and reversible.
+
+Files changed: 6   +214 −12
+Reviewers: checkout-team (from CODEOWNERS)`}],
+ log:{off:['commit "discount stuff"','push feature/discount-codes','PR #128 opened, reviewers picked by hand'],
+      on:['~ {P}: drafted commit message from diff','Author edited and committed','~ {P}: wrote PR summary, test steps, risk','PR #128 opened; CODEOWNERS requested checkout-team']},
+ risks:['PR summary describes intent, not what the code really does','Bulk agent PRs flood reviewers'],
+ guards:['Reviewers read the diff, not only the summary','Limit concurrent agent PRs; require linked issues'],
+ v:{G:['Gemini CLI · Jules','Jules opens PRs for the tasks it completes; Gemini CLI writes commits and PRs.'],M:['GitHub Copilot','PR summaries in GitHub; Copilot coding agent opens PRs from assigned issues.'],A:['Claude Code','Writes commit messages and opens PRs with the gh CLI from the terminal.'],O:['OpenAI Codex','Cloud tasks end in a PR you can open on GitHub.']}},
+
+{id:'review',name:'Review',full:'Code review',tool:'GitHub · PR conversation',impact:'High',
+ desc:'Peers review the pull request. Branch protection requires an approval from a code owner. With AI, a first-pass reviewer comments within minutes so humans can focus on design and intent.',
+ man:['PR waits in the reviewer’s queue','Reviewer skims the diff','Comments, mostly style','Approval'],
+ ai:['AI reviewer comments minutes after the PR opens','Author fixes the clear issues before humans look','Human reviewer focuses on design and product intent','Code owner approves; branch protection enforces it'],
+ human:'A code owner approves the merge. AI review never counts as the required approval.',
+ lt:[26,8],ef:[3,1.5],c:[.35,.55],
+ tabs:[{n:'Conversation',off:`reviewer-1 · 1 day later
+  src/discount.ts L5   nit: rename d → discount
+  Looks fine overall.                                   ✓ Approved
+
+  (float rounding, negative totals and the redemption race
+   were not noticed in review)`,
+ on:`~ AI review · 3 minutes after PR opened
+~  src/routes/cart.ts L22
+~    Different errors for unknown vs expired codes let an attacker
+~    enumerate valid codes. Return one 422 reason to the client, log detail.
+~  src/discount.ts L10
+~    expiresAt compared using server time; issue #42 says UTC. Confirm.
+~  migrations/0013_redeem.sql
+~    Add an index on discount(code); lookups happen on every checkout.
+
+reviewer-1 · 2 hours later
+  Agree on enumeration. UTC confirmed with PM. The index is a good call.
+  Design question: should discounts live in pricing-service long term?
+  Approve after the enumeration fix.                    ✓ Approved`}],
+ log:{off:['PR #128 waits 1 day for review','reviewer-1 leaves 1 nit','✓ Approved','! 3 defects pass review unnoticed'],
+      on:['~ {P}: posted 3 comments in 3 min','Author fixed enumeration issue, pushed','reviewer-1 focused on design question','✓ Approved by code owner']},
+ risks:['Rubber-stamping: humans trust the bot and stop reading','Noisy false positives train people to ignore comments','Prompt injection hidden in PR text steering an AI reviewer'],
+ guards:['Branch protection requires a human code-owner approval','Tune AI review to severity; track accepted vs dismissed','AI reviewer gets read-only tokens and no deploy rights'],
+ v:{G:['Gemini Code Assist on GitHub','GitHub app that summarises PRs and posts review comments.'],M:['Copilot code review','Request Copilot as a reviewer, or turn it on automatically with rulesets.'],A:['Claude Code GitHub Actions','Reviews PRs and answers @claude mentions from a workflow you control.'],O:['Codex code review','Codex reviews PRs on GitHub when enabled for the repo.']}},
+
+{id:'test',name:'Test',full:'Test',tool:'Jest · coverage · mutation testing',impact:'High',
+ desc:'Write and run unit, property and concurrency tests. With AI, tests come from the acceptance criteria and edge cases, and mutation testing checks that tests would catch broken code.',
+ man:['Write the happy-path test','Run tests locally','Check coverage','Fix failures'],
+ ai:['AI generates edge-case tests from the acceptance criteria','AI adds property and concurrency tests','Test run catches a real race condition','Developer fixes the bug; mutation score confirms test strength'],
+ human:'Developer checks each test asserts the intended behaviour, not just today’s output.',
+ lt:[10,4],ef:[6,2.5],c:[.40,.60],
+ tabs:[{n:'discount.test.ts',off:`import { applyDiscount } from './discount';
+
+test('applies percent code', async () => {
+  const r = await applyDiscount('c1', 'SPRING10');
+  expect(r.total).toBe(90);
+});`,
+ on:`import fc from 'fast-check';
+import { applyDiscount } from './discount';
+
+describe('applyDiscount', () => {
+  test('percent code: 10000 → 9000 cents', …);
+~ test.each([
+~   ['33% of 999 cents rounds half-up', 33, 999, 669],
+~   ['100% gives zero, never negative', 100, 500, 0],
+~ ])('%s', async (_name, pct, subtotal, want) => { … });
+~ test('fixed code larger than subtotal → 0', …);
+~ test('expired code → 422', …);
+~ test('lowercase code is accepted', …);
+~ test('10 parallel redemptions of a 5-use code → exactly 5 succeed', …);
+~ test('property: total is always between 0 and subtotal', () =>
+~   fc.assert(fc.asyncProperty(fc.integer({ min: 0 }), …)));
+});`},
+ {n:'Test run',off:`$ npm test -- --coverage
+ PASS  src/discount.test.ts
+  ✓ applies percent code (12 ms)
+
+Tests: 1 passed
+Coverage: discount.ts 41% lines`,
+ on:`$ npm test -- --coverage
+ FAIL  src/discount.test.ts
+~  ✕ 10 parallel redemptions of a 5-use code → exactly 5 succeed
+~    Expected 5, received 7 (redeem() not in a transaction on SQLite)
+
+# developer wraps redeem() in a transaction, re-runs
+
+ PASS  src/discount.test.ts
+  ✓ 9 tests (184 ms)
+Tests: 9 passed
+Coverage: discount.ts 96% lines, 91% branches
+~ Mutation score (Stryker): 84%  – tests fail when logic is broken`}],
+ log:{off:['1 test written','npm test ✓','coverage 41%','! Edge cases untested'],
+      on:['~ {P}: generated 8 edge-case tests','npm test ✕ race condition found','Developer fixed redeem() transaction','npm test ✓ 9 passed · coverage 96%','~ mutation score 84%']},
+ risks:['Tests that lock in current (wrong) behaviour','High coverage, weak assertions (“coverage theatre”)','Flaky generated tests that erode trust in CI'],
+ guards:['Tests derive from acceptance criteria, not from the code','Mutation testing measures whether tests catch bugs','Quarantine and fix flaky tests quickly'],
+ v:{G:['Gemini Code Assist','Generates unit tests from selected code in the IDE.'],M:['GitHub Copilot','/tests command and agent mode create and run tests.'],A:['Claude Code','Writes tests, runs them and iterates until they pass, in the terminal or IDE.'],O:['OpenAI Codex','Runs your test suite in its sandbox and iterates on failures.']}},
+
+{id:'ci',name:'CI & security',full:'CI & security (GitHub Actions)',tool:'GitHub Actions · CodeQL',impact:'Medium',
+ desc:'Every push runs a GitHub Actions workflow: install, lint, type check, test, static security analysis (CodeQL) and dependency review. Required checks gate the merge. With AI, an extra job reviews the PR and failures come with suggested fixes.',
+ man:['Workflow runs build and tests','CodeQL raises an alert','Developer researches and fixes it by hand','Re-run until green'],
+ ai:['Same deterministic checks still run and still gate the merge','AI review job posts findings with least-privilege permissions','AI suggests a fix for the CodeQL alert','Developer accepts the fix; checks go green'],
+ human:'Required checks and a human approval gate the merge. AI jobs add signal; they don’t replace the gates.',
+ lt:[3,2],ef:[1.5,0.5],c:[.25,.40],
+ tabs:[{n:'.github/workflows/ci.yml',off:()=>`name: ci
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint && npm run typecheck
+      - run: npm test -- --coverage
+  codeql:
+    runs-on: ubuntu-latest
+    permissions: { security-events: write, contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with: { languages: javascript-typescript }
+      - uses: github/codeql-action/analyze@v3`,
+ on:()=>`name: ci
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  build:          # unchanged: lint, typecheck, test
+    …
+  codeql:         # unchanged: static analysis still gates the merge
+    …
+~ dependency-review:
+~   runs-on: ubuntu-latest
+~   steps:
+~     - uses: actions/checkout@v4
+~     - uses: actions/dependency-review-action@v4   # blocks hallucinated / vulnerable packages
+~ ai-review:
+~   if: github.event.pull_request.head.repo.fork == false   # no secrets for forks
+~   runs-on: ubuntu-latest
+~   permissions: { contents: read, pull-requests: write }   # least privilege
+~   steps:
+~     - uses: actions/checkout@v4
+`+aiStep()+`
+# Vendor action names and inputs are examples: check the vendor's README.`},
+ {n:'Actions run',off:`✓ build        1m 52s
+✗ codeql       3m 10s   1 alert: js/log-injection  src/routes/cart.ts:31
+  developer reads alert docs, writes a fix by hand (≈45 min)
+✓ codeql       3m 02s   (re-run)
+
+All required checks passed`,
+ on:()=>`✓ build              1m 48s
+✗ codeql             3m 08s   1 alert: js/log-injection  src/routes/cart.ts:31
+~ Suggested fix (${prod('ci')}): sanitise the code before logging → accepted (2 min)
+✓ codeql             3m 01s
+✓ dependency-review  0 new vulnerable or unknown packages
+~ ✓ ai-review        1m 20s   2 comments, 0 blocking
+
+All required checks passed · 1 code-owner approval · ready to merge`}],
+ log:{off:['Actions: build ✓','Actions: codeql ✕ log-injection alert','Developer fixes by hand (45 min)','Actions: all checks ✓'],
+      on:['Actions: build ✓','Actions: codeql ✕ log-injection alert','~ {P}: suggested fix, developer accepted','~ ai-review job: 2 non-blocking comments','Actions: all checks ✓ · merged to main']},
+ risks:['Prompt injection in PR content steering an AI job that holds secrets or write tokens','AI job given broad GITHUB_TOKEN permissions','Accepting auto-fixes without understanding them'],
+ guards:['Least-privilege permissions per job; no secrets on fork PRs','Pin action versions (ideally to a commit SHA)','Deterministic checks stay required; AI jobs are advisory'],
+ v:{G:['Gemini CLI GitHub Action','Runs Gemini CLI in workflows for PR review and issue triage.'],M:['Copilot Autofix · Copilot in Actions','Suggests fixes for code scanning alerts and explains failed jobs.'],A:['Claude Code GitHub Actions · security review','Runs Claude in workflows for review, fixes and security review of changes.'],O:['Codex in GitHub Actions','Runs Codex in CI to review, fix or explain failures.']}},
+
+{id:'deploy',name:'Deploy',full:'Deploy (CD)',tool:'GitHub Actions · environments',impact:'Medium',
+ desc:'Merge to main triggers continuous delivery: staging, then a production canary behind a required-reviewer environment, then full rollout. With AI, release notes, change risk and canary analysis are drafted for the approver.',
+ man:['Release notes written by hand','Deploy straight to 100% after approval','Watch dashboards manually','Roll back if someone notices'],
+ ai:['AI writes release notes from merged PRs','AI summarises change risk for the approver','Canary at 5%; AI compares errors, latency and conversion','Human approves promotion to 100%'],
+ human:'A release manager approves the production environment. AI prepares the evidence.',
+ lt:[8,4],ef:[2,1],c:[.30,.40],
+ tabs:[{n:'.github/workflows/deploy.yml',off:`name: deploy
+on:
+  push: { branches: [main] }
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    environment: production        # required reviewer approves
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/deploy.sh --all   # straight to 100%`,
+ on:`name: deploy
+on:
+  push: { branches: [main] }
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/deploy.sh staging && npm run smoke
+  canary:
+    needs: staging
+    runs-on: ubuntu-latest
+    environment: production        # human approval still required
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/deploy.sh --canary 5%
+~     - run: ./scripts/ai-canary-report.sh   # errors, p95 latency, conversion vs baseline
+  promote:
+    needs: canary
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/deploy.sh --promote 100%`},
+ {n:'Release notes',off:`v2.14.0
+- misc fixes
+- discount codes`,
+ on:`v2.14.0  ·  4 PRs merged since v2.13.2
+
+~ ## For customers
+~ - You can now apply a discount code at checkout.
+~ ## For engineers
+~ - Money is stored as integer cents (ADR-007, migration 0012/0013)
+~ - New endpoint POST /api/cart/:id/discount
+~ ## Change risk: medium
+~ - Touches checkout totals for every order
+~ - Migration 0013 is additive; rollback is safe
+~ - Suggested: canary 5% for 30 min, watch checkout 5xx and conversion
+
+Approved for promotion by release-manager`}],
+ log:{off:['main → production (100%)','Release notes: "misc fixes"','Dashboards checked manually'],
+      on:['main → staging ✓ smoke tests','~ {P}: release notes + change-risk summary','Release manager approved canary 5%','~ canary report: errors +0.1%, p95 flat ✓','Promoted to 100%']},
+ risks:['Auto-approval of production by an AI agent','Release notes that miss a breaking change','AI canary verdict trusted over raw metrics'],
+ guards:['Environment protection rules: named human reviewers','Notes generated from merged PRs, checked by the release owner','Automatic rollback on hard SLO thresholds, not AI judgement'],
+ v:{G:['Gemini Cloud Assist','Helps design, deploy and troubleshoot on Google Cloud.'],M:['GitHub Copilot · Copilot in Azure','Drafts release notes; Azure Copilot helps with deployments on Azure.'],A:['Claude via Agent SDK · MCP','Custom release agents reading PRs and metrics through MCP servers.'],O:['OpenAI Agents SDK · ChatGPT','Custom release agents; ChatGPT for notes and risk summaries.']}},
+
+{id:'ops',name:'Operate',full:'Operate & learn',tool:'Monitoring · incident · postmortem',impact:'High',
+ desc:'The feature is live. An alert fires: legacy carts break the discount path. Mean time to recover (MTTR) depends on how fast people find the cause. Lessons feed back into the backlog, closing the loop to Plan.',
+ man:['Pager wakes on-call','Manual log search across dashboards','Rollback once cause is found','Postmortem written days later'],
+ ai:['AI agent correlates the alert with the deploy and logs','AI proposes mitigation: feature flag off or rollback','On-call approves; AI drafts a fix PR','AI drafts blameless postmortem and new issues'],
+ human:'On-call decides and executes the mitigation. AI investigates and drafts.',
+ lt:[2.1,0.4],ef:[4,1.5],
+ tabs:[{n:'Incident',off:`02:14  alert: checkout 5xx > 2%          (pager wakes on-call)
+02:31  on-call acknowledges, opens dashboards
+03:05  searches logs: "TypeError: cannot read subtotalCents"
+03:50  finds cause: carts created before migration 0012 have null cents
+04:20  rollback to v2.13.2 → errors clear
+
+MTTR 2 h 06 m`,
+ on:`02:14  alert: checkout 5xx > 2%
+~ 02:15  Agent: errors began 4 min after v2.14.0 promote;
+~        98% in applyDiscount on carts created before migration 0012
+~ 02:16  Agent: suggested mitigation: turn off flag "discounts" (reversible)
+02:19  on-call approves flag off → errors clear
+~ 02:40  Agent: drafted fix PR #131: backfill subtotalCents + regression test
+
+MTTR 5 min to mitigate · fix PR in 26 min`},
+ {n:'Postmortem',off:`Postmortem (written 3 days later)
+- Bug in discounts, rolled back.
+- Action: be more careful with migrations.`,
+ on:`~ Postmortem draft · blameless · reviewed by on-call
+~ Impact: 2.1% of checkouts failed for 5 minutes
+~ Root cause: backfill missing for pre-0012 carts
+~ Why tests missed it: fixtures only used new carts
+~ Action items (created as issues → back to Plan):
+~  #132 Add legacy-cart fixtures to test suite        owner: checkout
+~  #133 Migration checklist: backfill + read-path test  owner: platform
+~  #134 Alert on applyDiscount error rate per version  owner: SRE`}],
+ log:{off:['ALERT checkout 5xx > 2%','On-call paged, manual investigation','Rollback after 2 h','! Postmortem thin; learning lost'],
+      on:['ALERT checkout 5xx > 2%','~ {P}: correlated with v2.14.0 + legacy carts','On-call turned off flag "discounts"','~ {P}: fix PR #131 and postmortem drafted','Issues #132-134 created → back to Plan ↺']},
+ risks:['Agents taking production actions on their own','Logs with personal data sent to a model','Confident but wrong root cause sends people down the wrong path'],
+ guards:['Read-only investigation by default; humans run mitigations','Redact personal data before logs reach a model','Show evidence (queries, graphs) with every AI conclusion'],
+ v:{G:['Gemini Cloud Assist investigations','Root-cause analysis across Google Cloud logs and metrics.'],M:['Azure SRE Agent','Watches Azure resources, investigates incidents, proposes mitigations.'],A:['Claude + observability MCP servers','Claude Code or a custom agent queries your monitoring tools through MCP.'],O:['ChatGPT · Agents SDK + connectors','Custom incident agents and analysis over exported logs.']}}
+];
+
+const N=S.length;
+const DEF={plan:'M',design:'A',code:'A',repo:'M',review:'M',test:'O',ci:'M',deploy:'G',ops:'M'};
+let st={i:0,ai:S.map(()=>true),stack:{...DEF},tab:0,done:[]};
+let running=false,stop=false;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const prod=id=>{const s=S.find(x=>x.id===id);return s.v[st.stack[id]][0]};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sleep=ms=>new Promise(r=>setTimeout(r,reduce?0:ms));
+const fmt=h=>h>=10?Math.round(h)+' h':(Math.round(h*10)/10)+' h';
+
+function aiStep(){
+ const v=st.stack.review,p='~     ';
+ const m={
+  A:['- uses: anthropics/claude-code-action@v1','  with:','    anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}','    prompt: "Review this PR for bugs and security issues"'],
+  G:['- uses: google-github-actions/run-gemini-cli@v0','  with:','    gemini_api_key: ${{ secrets.GEMINI_API_KEY }}','    prompt: "Review this PR for bugs and security issues"'],
+  O:['- uses: openai/codex-action@v1','  with:','    openai-api-key: ${{ secrets.OPENAI_API_KEY }}','    prompt: "Review this PR for bugs and security issues"'],
+  M:['# Copilot code review needs no step here: turn on','# "Automatically request Copilot review" in a repository ruleset.','- run: echo "Copilot review requested by ruleset"']
+ };
+ return m[v].map(l=>p+l).join('\n');
+}
+
+function model(ai){
+ let lt=0,ef=0;
+ S.forEach((s,k)=>{lt+=s.lt[ai[k]?1:0];ef+=s.ef[ai[k]?1:0]});
+ let intro=8-(ai[0]?1:0)-(ai[1]?1:0)+(ai[2]?1:0);
+ const gates=[];let left=intro;
+ S.forEach((s,k)=>{if(s.c){const caught=left*s.c[ai[k]?1:0];left-=caught;gates.push([s.name,left])}});
+ return{lt,ef,intro,gates,esc:left,mttr:S[8].lt[ai[8]?1:0]};
+}
+
+function kpi(){
+ const b=model(S.map(()=>false)),c=model(st.ai);
+ const pct=(a,z)=>z===a?'same as no AI':Math.round((z-a)/a*100)+'% vs no AI';
+ const on=st.ai.filter(Boolean).length;
+ const items=[
+  [fmt(c.lt),'Lead time, issue to production',pct(b.lt,c.lt)],
+  [fmt(c.ef),'Engineer hands-on effort',pct(b.ef,c.ef)],
+  [c.esc.toFixed(1),'Defects escaping to production',pct(b.esc,c.esc)],
+  [on+' of '+N,'Stages using AI',on?on+' sets of guardrails to own':'baseline']
+ ];
+ $('kpi').innerHTML=items.map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span><i>${x[2]}</i></div>`).join('');
+}
+
+function steps(){
+ $('steps').innerHTML=S.map((s,k)=>`<button class="step${k===st.i?' cur':''}${st.done.includes(k)?' done':''}" role="tab" aria-selected="${k===st.i}" data-k="${k}">
+  <small>Stage ${k+1}</small><span>${s.name}</span>
+  <span class="st"><i class="dot${st.ai[k]?' on':''}"></i>${st.ai[k]?'AI on':'AI off'} · <span class="imp">${s.impact}</span></span></button>`).join('');
+ const cur=$('steps').children[st.i];
+ if(cur){const r=$('steps');const l=cur.offsetLeft-r.offsetLeft;if(l<r.scrollLeft||l+cur.offsetWidth>r.scrollLeft+r.clientWidth)r.scrollTo({left:l-20,behavior:reduce?'auto':'smooth'})}
+}
+
+function info(){
+ const s=S[st.i],ai=st.ai[st.i];
+ $('info').innerHTML=`<span class="tag">Stage ${st.i+1} of ${N}</span><span class="tag">AI impact: ${s.impact}</span>
+  <h2>${s.full}</h2><p>${s.desc}</p>
+  <div class="acts">
+   <div class="${ai?'dim':''}"><h3>Without AI</h3><ol class="flow">${s.man.map((m,j)=>`<li><b>${j+1}</b>${m}</li>`).join('')}</ol></div>
+   <div class="${ai?'':'dim'}"><h3>With AI · ${esc(prod(s.id))}</h3><ol class="flow ai">${s.ai.map((m,j)=>`<li class="${j===s.ai.length-1?'hu':''}"><b>${j+1}</b>${m}</li>`).join('')}</ol></div>
+  </div>
+  <p class="human"><b>Human in the loop:</b> ${s.human}</p>`;
+}
+
+function bench(){
+ const s=S[st.i],ai=st.ai[st.i];
+ if(st.tab>=s.tabs.length)st.tab=0;
+ $('tool').textContent=s.tool;
+ $('tabs').innerHTML=s.tabs.map((t,j)=>`<button role="tab" aria-selected="${j===st.tab}" class="${j===st.tab?'cur':''}" data-t="${j}">${esc(t.n)}</button>`).join('');
+ let txt=s.tabs[st.tab][ai?'on':'off'];
+ if(typeof txt==='function')txt=txt();
+ $('code').innerHTML=txt.split('\n').map(l=>{
+  if(l.startsWith('~'))return`<span class="a">${esc(l.slice(2))||' '}</span>`;
+  const t=l.trim();
+  return`<span${t.startsWith('#')||t.startsWith('//')?' class="c"':''}>${esc(l)||' '}</span>`}).join('');
+ $('mode').textContent=ai?'Showing: with AI':'Showing: without AI';
+ $('aiStage').checked=ai;
+}
+
+function risk(){
+ const s=S[st.i];
+ $('risk').innerHTML=`<div class="r"><h3>AI risks at this stage</h3><ul>${s.risks.map(r=>`<li>${r}</li>`).join('')}</ul></div>
+  <div><h3>Guardrails and governance</h3><ul>${s.guards.map(r=>`<li>${r}</li>`).join('')}</ul></div>`;
+ $('vgrid').innerHTML=Object.keys(V).map(k=>`<button class="vc${st.stack[s.id]===k?' sel':''}" data-v="${k}" aria-pressed="${st.stack[s.id]===k}">
+  <b><span class="vl v${k}">${k}</span>${esc(s.v[k][0])}</b><p>${V[k]} · ${esc(s.v[k][1])}</p></button>`).join('');
+}
+
+function metrics(){
+ const b=model(S.map(()=>false)),c=model(st.ai);
+ $('mhead').textContent=`Your configuration: ${fmt(c.lt)} lead time instead of ${fmt(b.lt)}`;
+ const mx=Math.max(...S.map(s=>s.lt[0]));
+ $('bars').innerHTML=S.map((s,k)=>{const n=s.lt[st.ai[k]?1:0];return`<div class="br"><button data-k="${k}">${s.name}</button><div class="t">
+  <div style="width:${s.lt[0]/mx*80}%"><em>${fmt(s.lt[0])}</em></div><div class="n" style="width:${n/mx*80}%"><em>${fmt(n)}</em></div></div></div>`}).join('');
+ const rows=[['Introduced in code',c.intro],...c.gates.map(g=>['After '+g[0],g[1]])];
+ $('fun').innerHTML=rows.map((r,j)=>`<div class="fr${j===rows.length-1?' esc':''}"><span>${j===rows.length-1?'Escaped to production':r[0]}</span><div style="width:${Math.max(r[1]/9*100,8)}%">${r[1].toFixed(1)}</div></div>`).join('')
+  +`<p class="small mut" style="margin-top:6px">No-AI baseline escapes ${b.esc.toFixed(1)}. MTTR when one escapes: ${fmt(c.mttr)} (no AI ${fmt(b.mttr)}).</p>`;
+}
+
+function stackUI(){
+ $('srows').innerHTML=S.map(s=>`<div class="srow"><h3>${s.name}</h3><div><div class="opts">${Object.keys(V).map(k=>`<button class="${st.stack[s.id]===k?'sel':''}" aria-pressed="${st.stack[s.id]===k}" data-s="${s.id}" data-v="${k}"><span class="vl v${k}">${k}</span>${esc(s.v[k][0])}</button>`).join('')}</div>
+  <p>${V[st.stack[s.id]]}: ${esc(s.v[st.stack[s.id]][1])}${st.ai[S.indexOf(s)]?'':' · AI is off for this stage in the simulation.'}</p></div></div>`).join('');
+ const cnt={G:0,M:0,A:0,O:0};S.forEach(s=>cnt[st.stack[s.id]]++);
+ const used=Object.keys(cnt).filter(k=>cnt[k]);
+ const notes=[];
+ if(used.length===1)notes.push('Single vendor: one contract, one admin console and one data-handling policy. Check lock-in and whether you can still choose models.');
+ else notes.push(`${used.length} vendors: plan single sign-on, data-processing agreements and one retention policy across all of them.`);
+ if(st.stack.code!==st.stack.review)notes.push('Different vendors write and review code, which gives a second, independent opinion on AI-written changes.');
+ else notes.push('The same vendor writes and reviews code; consider a different model or vendor for review to avoid shared blind spots.');
+ notes.push('Agents that act on GitHub need scoped tokens: read-only by default, write only where a workflow needs it.');
+ notes.push('Measure before and after: lead time, change failure rate, MTTR and review time, per stage.');
+ $('sum').innerHTML=`<div><h3>Vendor mix</h3><div class="vbar">${used.map(k=>`<div style="flex:${cnt[k]};background:${VC[k]}">${k} ${cnt[k]}</div>`).join('')}</div>
+  <p class="small mut" style="margin-top:8px">${used.map(k=>`${V[k]}: ${cnt[k]} stage${cnt[k]>1?'s':''}`).join(' · ')}</p></div>
+  <div><h3>What this stack means</h3><ul class="notes">${notes.map(n=>`<li>${n}</li>`).join('')}</ul></div>`;
+}
+
+function all(){steps();info();bench();risk();kpi();metrics();stackUI();
+ $('prev').disabled=st.i===0||running;$('next').disabled=st.i===N-1||running;$('run').disabled=running;$('play').textContent=running?'Stop':'Play all stages';}
+
+function go(k){st.i=Math.max(0,Math.min(N-1,k));st.tab=0;all()}
+
+function line(t,cls){const d=document.createElement('div');d.className=cls;d.textContent=t;$('con').appendChild(d);$('con').scrollTop=$('con').scrollHeight}
+
+async function runStage(){
+ const k=st.i,s=S[k],ai=st.ai[k];
+ line(`▶ Stage ${k+1} · ${s.full} · AI ${ai?'on':'off'}`,'h');
+ for(const l of s.log[ai?'on':'off']){
+  if(stop)return;
+  await sleep(380);
+  const t=l.replace('{P}',prod(s.id));
+  if(t.startsWith('~ '))line('  ✦ '+t.slice(2),'a');
+  else if(t.startsWith('! '))line('  ⚠ '+t.slice(2),'x');
+  else line('  · '+t,'');
+ }
+ if(!st.done.includes(k))st.done.push(k);
+ line(`  ${fmt(s.lt[ai?1:0])} elapsed · ${fmt(s.ef[ai?1:0])} hands-on`,'p');
+}
+
+$('steps').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b&&!running)go(+b.dataset.k)});
+$('bars').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b&&!running){go(+b.dataset.k);$('sim').scrollIntoView({behavior:reduce?'auto':'smooth'})}});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){st.tab=+b.dataset.t;bench()}});
+$('prev').onclick=()=>go(st.i-1);
+$('next').onclick=()=>go(st.i+1);
+$('run').onclick=async()=>{running=true;stop=false;all();await runStage();running=false;all()};
+$('play').onclick=async()=>{
+ if(running){stop=true;return}
+ running=true;stop=false;st.done=[];$('con').innerHTML='';go(0);
+ for(let k=0;k<N&&!stop;k++){st.i=k;st.tab=0;all();await runStage();await sleep(500)}
+ if(!stop){const c=model(st.ai);line(`■ Done: lead time ${fmt(c.lt)}, effort ${fmt(c.ef)}, ${c.esc.toFixed(1)} defects escaped. Lessons fed back to Plan ↺`,'h')}
+ else line('■ Stopped','p');
+ running=false;stop=false;all();
+};
+$('aiStage').onchange=e=>{st.ai[st.i]=e.target.checked;all()};
+$('preset').onchange=e=>{const v=e.target.value,m={none:[],all:S.map(s=>s.id),inner:['code','test'],gates:['review','test','ci']}[v];
+ if(m){st.ai=S.map(s=>m.includes(s.id));all()}e.target.value=''};
+$('vgrid').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){st.stack[S[st.i].id]=b.dataset.v;all()}});
+$('srows').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){st.stack[b.dataset.s]=b.dataset.v;all()}});
+$('spre').onchange=e=>{const v=e.target.value;if(v==='mix')st.stack={...DEF};else if(V[v])S.forEach(s=>st.stack[s.id]=v);e.target.value='';all()};
+$('copy').onclick=async()=>{
+ const md='| Stage | AI | Vendor | Product |\n|---|---|---|---|\n'+S.map((s,k)=>`| ${s.full} | ${st.ai[k]?'on':'off'} | ${V[st.stack[s.id]]} | ${s.v[st.stack[s.id]][0]} |`).join('\n');
+ try{await navigator.clipboard.writeText(md);$('copied').textContent='Copied'}catch(_){$('copied').textContent='Copy was blocked by the browser'}
+ setTimeout(()=>$('copied').textContent='',2500);
+};
+addEventListener('keydown',e=>{if(running||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+ if(e.key==='ArrowRight'&&e.target.closest?.('#steps,#sim'))go(st.i+1);
+ if(e.key==='ArrowLeft'&&e.target.closest?.('#steps,#sim'))go(st.i-1)});
+
+function start(d){
+ if(d&&Array.isArray(d.ai)&&d.ai.length===N)st={...st,...d,stack:{...DEF,...(d.stack||{})}};
+ all();
+}
+window.claude?.hot?.snapshot?.(()=>({i:st.i,ai:st.ai,stack:st.stack,tab:st.tab,done:st.done}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
